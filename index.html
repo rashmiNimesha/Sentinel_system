@@ -1,0 +1,865 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>SENTINEL — Wildfire Detection</title>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Sans:wght@300;400;500;600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet"/>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg:        #0a0a0b;
+    --surface:   #111114;
+    --card:      #18181c;
+    --border:    #2a2a30;
+    --accent:    #ff3c3c;
+    --accent2:   #ff7b3c;
+    --gold:      #f5c542;
+    --green:     #2ecc71;
+    --text:      #e8e8ec;
+    --muted:     #7a7a8a;
+    --font-head: 'Bebas Neue', sans-serif;
+    --font-body: 'DM Sans', sans-serif;
+    --font-mono: 'DM Mono', monospace;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-body);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  body::before {
+    content: '';
+    position: fixed; inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.03'/%3E%3C/svg%3E");
+    pointer-events: none;
+    z-index: 999;
+  }
+
+  nav {
+    position: sticky; top: 0; z-index: 100;
+    background: rgba(10,10,11,0.92);
+    backdrop-filter: blur(16px);
+    border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 2.5rem;
+    height: 60px;
+  }
+  .nav-brand {
+    font-family: var(--font-head);
+    font-size: 1.8rem;
+    letter-spacing: 3px;
+    color: var(--accent);
+    display: flex; align-items: center; gap: 10px;
+  }
+  .nav-brand span { color: var(--text); }
+  .nav-tabs { display: flex; gap: 4px; }
+  .tab-btn {
+    background: none; border: none;
+    color: var(--muted);
+    font-family: var(--font-body);
+    font-size: 0.85rem;
+    font-weight: 500;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    padding: 6px 18px;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: all .2s;
+  }
+  .tab-btn:hover { color: var(--text); background: var(--card); }
+  .tab-btn.active { color: var(--accent); background: rgba(255,60,60,0.1); }
+
+  .page { display: none; }
+  .page.active { display: block; }
+
+  .hero {
+    text-align: center;
+    padding: 3.5rem 2rem 2rem;
+    position: relative;
+  }
+  .hero-title {
+    font-family: var(--font-head);
+    font-size: clamp(4rem, 12vw, 9rem);
+    letter-spacing: 8px;
+    line-height: 1;
+    background: linear-gradient(135deg, #ff3c3c 0%, #ff7b3c 50%, #f5c542 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    filter: drop-shadow(0 0 40px rgba(255,60,60,0.3));
+  }
+  .hero-sub {
+    font-size: 0.85rem;
+    letter-spacing: 4px;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-top: 0.5rem;
+  }
+  .hero-divider {
+    width: 80px; height: 2px;
+    background: linear-gradient(90deg, transparent, var(--accent), transparent);
+    margin: 1.5rem auto;
+  }
+
+  .main-grid {
+    display: grid;
+    grid-template-columns: 380px 1fr;
+    gap: 1.5rem;
+    max-width: 1300px;
+    margin: 0 auto;
+    padding: 0 2rem 3rem;
+  }
+
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 1.5rem;
+  }
+  .card-title {
+    font-size: 0.7rem;
+    letter-spacing: 2.5px;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 1.2rem;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .card-title::after {
+    content: '';
+    flex: 1; height: 1px;
+    background: var(--border);
+  }
+
+  .input-panel { display: flex; flex-direction: column; gap: 1.2rem; }
+
+  label {
+    font-size: 0.78rem;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    color: var(--muted);
+    display: block;
+    margin-bottom: 6px;
+  }
+
+  input[type=number], input[type=text] {
+    width: 100%;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--text);
+    font-family: var(--font-mono);
+    font-size: 1.1rem;
+    padding: 10px 14px;
+    outline: none;
+    transition: border-color .2s;
+  }
+  input[type=number]:focus, input[type=text]:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px rgba(255,60,60,0.12);
+  }
+
+  input[type=range] {
+    width: 100%; appearance: none;
+    height: 4px;
+    background: var(--border);
+    border-radius: 99px;
+    outline: none;
+    cursor: pointer;
+  }
+  input[type=range]::-webkit-slider-thumb {
+    appearance: none;
+    width: 18px; height: 18px;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 8px rgba(255,60,60,0.5);
+    cursor: pointer;
+  }
+  .slider-labels {
+    display: flex; justify-content: space-between;
+    font-size: 0.7rem; color: var(--muted); margin-top: 4px;
+  }
+  #slider-val {
+    font-family: var(--font-mono);
+    color: var(--accent);
+    font-size: 1rem;
+    text-align: right;
+    margin-top: 6px;
+  }
+
+  .signal-toggle {
+    display: flex; align-items: center; gap: 10px;
+    font-size: 0.78rem; color: var(--muted);
+    cursor: pointer; user-select: none;
+  }
+  .toggle-switch {
+    width: 36px; height: 20px;
+    background: var(--border);
+    border-radius: 99px;
+    position: relative;
+    transition: background .2s;
+    flex-shrink: 0;
+  }
+  .toggle-switch.on { background: var(--accent); }
+  .toggle-switch::after {
+    content: '';
+    position: absolute;
+    top: 3px; left: 3px;
+    width: 14px; height: 14px;
+    background: white;
+    border-radius: 50%;
+    transition: transform .2s;
+  }
+  .toggle-switch.on::after { transform: translateX(16px); }
+  #signal-input-wrap { display: none; }
+
+  .predict-btn {
+    width: 100%;
+    background: linear-gradient(135deg, #ff3c3c, #ff6b3c);
+    border: none;
+    border-radius: 10px;
+    color: white;
+    font-family: var(--font-head);
+    font-size: 1.2rem;
+    letter-spacing: 3px;
+    padding: 14px;
+    cursor: pointer;
+    transition: all .2s;
+    box-shadow: 0 4px 20px rgba(255,60,60,0.3);
+  }
+  .predict-btn:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 28px rgba(255,60,60,0.45);
+  }
+  .predict-btn:active { transform: translateY(0); }
+  .predict-btn:disabled {
+    opacity: 0.6; cursor: not-allowed; transform: none;
+  }
+
+  .result-panel { display: flex; flex-direction: column; gap: 1.2rem; }
+
+  .risk-badge {
+    display: flex; align-items: center; justify-content: space-between;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 1.2rem 1.5rem;
+    transition: all .4s;
+  }
+  .risk-badge.LOW    { border-color: #2ecc71; background: rgba(46,204,113,0.06); }
+  .risk-badge.MODERATE { border-color: #f5c542; background: rgba(245,197,66,0.06); }
+  .risk-badge.HIGH   { border-color: #ff7b3c; background: rgba(255,123,60,0.06); }
+  .risk-badge.CRITICAL { border-color: #ff3c3c; background: rgba(255,60,60,0.08); }
+  .risk-badge.THREAT { border-color: #ff3c3c; background: rgba(255,60,60,0.15);
+    animation: pulse-threat 1.5s infinite; }
+  @keyframes pulse-threat {
+    0%,100% { box-shadow: 0 0 0 0 rgba(255,60,60,0.4); }
+    50%      { box-shadow: 0 0 0 10px rgba(255,60,60,0); }
+  }
+
+  .risk-level-text {
+    font-family: var(--font-head);
+    font-size: 2rem;
+    letter-spacing: 2px;
+    color: var(--text);
+  }
+  .risk-icon { font-size: 2.2rem; }
+
+  .metrics-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 0.8rem;
+  }
+  .metric {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 1rem 1.2rem;
+  }
+  .metric-label {
+    font-size: 0.68rem;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 4px;
+  }
+  .metric-value {
+    font-family: var(--font-mono);
+    font-size: 1.15rem;
+    color: var(--text);
+  }
+  .metric-value.accent { color: var(--accent); }
+  .metric-value.green  { color: var(--green); }
+  .metric-value.gold   { color: var(--gold); }
+
+  .prob-bar-wrap {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 1rem 1.2rem;
+  }
+  .prob-bar-header {
+    display: flex; justify-content: space-between; margin-bottom: 10px;
+  }
+  .prob-bar-track {
+    height: 10px;
+    background: var(--border);
+    border-radius: 99px;
+    overflow: hidden;
+  }
+  .prob-bar-fill {
+    height: 100%;
+    border-radius: 99px;
+    background: linear-gradient(90deg, #2ecc71, #f5c542, #ff7b3c, #ff3c3c);
+    transition: width .6s cubic-bezier(.4,0,.2,1);
+    width: 0%;
+  }
+
+  .anomaly-indicator {
+    display: flex; align-items: center; gap: 12px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 1rem 1.2rem;
+  }
+  .anomaly-dot {
+    width: 12px; height: 12px;
+    border-radius: 50%;
+    background: var(--green);
+    flex-shrink: 0;
+    transition: background .3s;
+  }
+  .anomaly-dot.active {
+    background: var(--accent);
+    box-shadow: 0 0 10px var(--accent);
+    animation: blink .8s infinite;
+  }
+  @keyframes blink { 0%,100%{opacity:1} 50%{opacity:.3} }
+  .anomaly-text { font-size: 0.85rem; color: var(--muted); }
+  .anomaly-text strong { color: var(--text); font-weight: 600; }
+
+  .chart-wrap {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 1.5rem;
+    margin: 0 2rem 3rem;
+    max-width: 1300px;
+    margin-left: auto; margin-right: auto;
+  }
+  .chart-canvas-wrap { position: relative; height: 280px; }
+
+  .placeholder {
+    display: flex; flex-direction: column; align-items: center;
+    justify-content: center; gap: 12px;
+    height: 180px;
+    color: var(--muted); font-size: 0.85rem;
+    letter-spacing: 1px;
+  }
+  .placeholder-icon { font-size: 2.5rem; opacity: .4; }
+
+  .spinner {
+    display: none;
+    width: 20px; height: 20px;
+    border: 2px solid rgba(255,255,255,.2);
+    border-top-color: white;
+    border-radius: 50%;
+    animation: spin .7s linear infinite;
+    margin: auto;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .emergency-page {
+    max-width: 960px;
+    margin: 0 auto;
+    padding: 2.5rem 2rem 4rem;
+  }
+  .emergency-header {
+    text-align: center;
+    margin-bottom: 2.5rem;
+  }
+  .emergency-header h1 {
+    font-family: var(--font-head);
+    font-size: 3.5rem;
+    letter-spacing: 5px;
+    color: var(--accent);
+  }
+  .emergency-header p {
+    color: var(--muted);
+    font-size: 0.85rem;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    margin-top: 6px;
+  }
+
+  .emergency-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 1.2rem;
+    margin-bottom: 1.5rem;
+  }
+  .emergency-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 1.5rem;
+    transition: border-color .2s;
+  }
+  .emergency-card:hover { border-color: var(--accent); }
+  .emergency-card h3 {
+    font-family: var(--font-head);
+    font-size: 1.2rem;
+    letter-spacing: 2px;
+    color: var(--accent);
+    margin-bottom: 1rem;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .hotline {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .hotline:last-child { border-bottom: none; }
+  .hotline-name { font-size: 0.82rem; color: var(--muted); }
+  .hotline-num {
+    font-family: var(--font-mono);
+    font-size: 1rem;
+    color: var(--text);
+    font-weight: 500;
+  }
+
+  .steps-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 1.5rem;
+    margin-bottom: 1.5rem;
+  }
+  .steps-card h3 {
+    font-family: var(--font-head);
+    font-size: 1.3rem;
+    letter-spacing: 2px;
+    color: var(--gold);
+    margin-bottom: 1.2rem;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .step-list { list-style: none; display: flex; flex-direction: column; gap: 10px; }
+  .step-list li {
+    display: flex; align-items: flex-start; gap: 12px;
+    font-size: 0.9rem; line-height: 1.5;
+  }
+  .step-num {
+    background: rgba(255,60,60,0.15);
+    color: var(--accent);
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    font-weight: 500;
+    width: 22px; height: 22px;
+    border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0; margin-top: 1px;
+  }
+
+  .disclaimer {
+    background: rgba(255,60,60,0.06);
+    border: 1px solid rgba(255,60,60,0.2);
+    border-radius: 10px;
+    padding: 1rem 1.2rem;
+    font-size: 0.82rem;
+    color: var(--muted);
+    text-align: center;
+    line-height: 1.6;
+  }
+
+  .zone-legend {
+    display: flex; gap: 10px; flex-wrap: wrap;
+    margin-top: 0.8rem;
+  }
+  .zone-pill {
+    font-size: 0.68rem;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    padding: 3px 10px;
+    border-radius: 99px;
+    border: 1px solid;
+  }
+  .zone-pill.low      { color: #2ecc71; border-color: #2ecc71; background: rgba(46,204,113,.08); }
+  .zone-pill.moderate { color: #f5c542; border-color: #f5c542; background: rgba(245,197,66,.08); }
+  .zone-pill.high     { color: #ff7b3c; border-color: #ff7b3c; background: rgba(255,123,60,.08); }
+  .zone-pill.critical { color: #ff3c3c; border-color: #ff3c3c; background: rgba(255,60,60,.08); }
+
+  ::-webkit-scrollbar { width: 6px; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="nav-brand">🔥 <span>SENTINEL</span></div>
+  <div class="nav-tabs">
+    <button class="tab-btn active" onclick="showPage('home', this)">🏠 Detection</button>
+    <button class="tab-btn" onclick="showPage('emergency', this)">📞 Emergency</button>
+  </div>
+</nav>
+
+<div id="page-home" class="page active">
+
+  <div class="hero">
+    <div class="hero-title">SENTINEL</div>
+    <div class="hero-sub">Bio-Inspired Early Wildfire Detection System</div>
+    <div class="hero-divider"></div>
+  </div>
+
+  <div class="main-grid">
+
+    <div>
+      <div class="card input-panel">
+        <div class="card-title">🌡️ Sensor Input</div>
+
+        <div>
+          <label>Temperature (°C)</label>
+          <input type="number" id="temp-input" placeholder="e.g. 52.5" min="0" max="150" step="0.1"/>
+        </div>
+
+        <div>
+          <label>Or use slider — <span id="slider-val">30.0°C</span></label>
+          <input type="range" id="temp-slider" min="0" max="150" step="0.5" value="30"/>
+          <div class="slider-labels"><span>0°C</span><span>75°C</span><span>150°C</span></div>
+        </div>
+
+        <div>
+          <label class="signal-toggle" onclick="toggleSignal()">
+            <div class="toggle-switch" id="sig-toggle"></div>
+            Override bioelectrical signal (V)
+          </label>
+          <div id="signal-input-wrap" style="margin-top:8px">
+            <input type="number" id="signal-input" placeholder="e.g. 3.15" min="1" max="5" step="0.001"/>
+          </div>
+        </div>
+
+        <button class="predict-btn" id="predict-btn" onclick="runPrediction()">
+          <span id="btn-text">ANALYZE FIRE RISK</span>
+          <div class="spinner" id="btn-spinner"></div>
+        </button>
+
+        <!-- Zone legend -->
+        <div>
+          <div class="card-title" style="margin-bottom:.6rem">Risk Zones</div>
+          <div class="zone-legend">
+            <div class="zone-pill low">Low</div>
+            <div class="zone-pill moderate">Moderate</div>
+            <div class="zone-pill high">High</div>
+            <div class="zone-pill critical">Critical</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="result-panel">
+
+      <div class="risk-badge" id="risk-badge">
+        <div>
+          <div style="font-size:.68rem;letter-spacing:2px;text-transform:uppercase;color:var(--muted);margin-bottom:4px">Risk Level</div>
+          <div class="risk-level-text" id="risk-text">—</div>
+        </div>
+        <div class="risk-icon" id="risk-icon">⏳</div>
+      </div>
+
+      <div class="metrics-grid">
+        <div class="metric">
+          <div class="metric-label">Predicted Signal</div>
+          <div class="metric-value accent" id="m-signal">—</div>
+        </div>
+        <div class="metric">
+          <div class="metric-label">Fire Risk Score</div>
+          <div class="metric-value accent" id="m-score">—</div>
+        </div>
+        <div class="metric">
+          <div class="metric-label">Behavior Cluster</div>
+          <div class="metric-value gold" id="m-cluster">—</div>
+        </div>
+        <div class="metric">
+          <div class="metric-label">Anomaly Score</div>
+          <div class="metric-value" id="m-ascore">—</div>
+        </div>
+      </div>
+
+      <div class="prob-bar-wrap">
+        <div class="prob-bar-header">
+          <span style="font-size:.68rem;letter-spacing:1.5px;text-transform:uppercase;color:var(--muted)">Fire Probability</span>
+          <span class="metric-value accent" id="m-prob">—</span>
+        </div>
+        <div class="prob-bar-track">
+          <div class="prob-bar-fill" id="prob-fill"></div>
+        </div>
+      </div>
+
+      <div class="anomaly-indicator">
+        <div class="anomaly-dot" id="anomaly-dot"></div>
+        <div class="anomaly-text" id="anomaly-text">
+          <strong>AI Anomaly Detection</strong> — awaiting input
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <div class="chart-wrap">
+    <div class="card-title">📈 Fire Probability Curve</div>
+    <div class="chart-canvas-wrap">
+      <canvas id="prob-chart"></canvas>
+    </div>
+  </div>
+
+</div>
+
+<div id="page-emergency" class="page">
+  <div class="emergency-page">
+
+    <div class="emergency-header">
+      <h1>🚨 EMERGENCY</h1>
+      <p>Sri Lanka Fire & Rescue Contacts</p>
+    </div>
+
+    <div class="emergency-grid">
+      <div class="emergency-card">
+        <h3>🔥 Fire Emergency</h3>
+        <div class="hotline"><span class="hotline-name">Fire Hotline</span><span class="hotline-num">110</span></div>
+        <div class="hotline"><span class="hotline-name">Fire & Rescue</span><span class="hotline-num">+94 11 242 2222</span></div>
+      </div>
+      <div class="emergency-card">
+        <h3>🚑 Medical</h3>
+        <div class="hotline"><span class="hotline-name">Ambulance</span><span class="hotline-num">1990</span></div>
+        <div class="hotline"><span class="hotline-name">National Hospital</span><span class="hotline-num">+94 11 269 1111</span></div>
+      </div>
+      <div class="emergency-card">
+        <h3>👮 Police</h3>
+        <div class="hotline"><span class="hotline-name">Emergency</span><span class="hotline-num">119</span></div>
+        <div class="hotline"><span class="hotline-name">Headquarters</span><span class="hotline-num">+94 11 243 3333</span></div>
+      </div>
+      <div class="emergency-card">
+        <h3>🏛️ Disaster Management</h3>
+        <div class="hotline"><span class="hotline-name">24/7 Hotline</span><span class="hotline-num">117</span></div>
+        <div class="hotline"><span class="hotline-name">Operations</span><span class="hotline-num">+94 11 267 6081</span></div>
+      </div>
+      <div class="emergency-card">
+        <h3>🌳 Forest Dept — Knuckles</h3>
+        <div class="hotline"><span class="hotline-name">Range Office</span><span class="hotline-num">+94 81 247 6435</span></div>
+        <div class="hotline"><span class="hotline-name">Conservation</span><span class="hotline-num">+94 81 222 2453</span></div>
+      </div>
+      <div class="emergency-card">
+        <h3>🦁 Wilpattu National Park</h3>
+        <div class="hotline"><span class="hotline-name">Park Office</span><span class="hotline-num">+94 32 225 8060</span></div>
+        <div class="hotline"><span class="hotline-name">Wildlife Office</span><span class="hotline-num">+94 11 250 4380</span></div>
+      </div>
+    </div>
+
+    <div class="steps-card">
+      <h3>⚡ If SENTINEL Detects a Threat</h3>
+      <ul class="step-list">
+        <li><div class="step-num">1</div><span>Call <strong>110</strong> immediately — Fire Emergency hotline</span></li>
+        <li><div class="step-num">2</div><span>Contact the local forest department for your area</span></li>
+        <li><div class="step-num">3</div><span>Alert nearby communities if it is safe to do so</span></li>
+        <li><div class="step-num">4</div><span>Evacuate if necessary — do not attempt to fight large fires</span></li>
+        <li><div class="step-num">5</div><span>Follow all instructions from emergency services</span></li>
+      </ul>
+    </div>
+
+    <div class="disclaimer">
+      <strong>Research Prototype</strong> — SENTINEL @ Rashmi Gamage
+    </div>
+
+  </div>
+</div>
+
+<script>
+let chart = null;
+let prevSignal = null;
+let prevTemp   = null;
+let sigOverride = false;
+
+function showPage(id, btn) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('page-' + id).classList.add('active');
+  btn.classList.add('active');
+}
+
+const slider    = document.getElementById('temp-slider');
+const sliderVal = document.getElementById('slider-val');
+const tempInput = document.getElementById('temp-input');
+
+slider.addEventListener('input', () => {
+  sliderVal.textContent = parseFloat(slider.value).toFixed(1) + '°C';
+  tempInput.value = slider.value;
+});
+tempInput.addEventListener('input', () => {
+  if (tempInput.value) slider.value = tempInput.value;
+});
+
+function toggleSignal() {
+  sigOverride = !sigOverride;
+  document.getElementById('sig-toggle').classList.toggle('on', sigOverride);
+  document.getElementById('signal-input-wrap').style.display = sigOverride ? 'block' : 'none';
+}
+
+async function runPrediction() {
+  const btn     = document.getElementById('predict-btn');
+  const btnText = document.getElementById('btn-text');
+  const spinner = document.getElementById('btn-spinner');
+
+  const rawTemp = tempInput.value || slider.value;
+  const temp    = parseFloat(rawTemp);
+  if (isNaN(temp) || temp < 0 || temp > 150) {
+    alert('Please enter a temperature between 0°C and 150°C');
+    return;
+  }
+
+  btn.disabled    = true;
+  btnText.style.display = 'none';
+  spinner.style.display = 'block';
+
+  const payload = { temperature: temp };
+  if (sigOverride) {
+    const sv = parseFloat(document.getElementById('signal-input').value);
+    if (!isNaN(sv)) payload.signal = sv;
+  }
+  if (prevSignal !== null) payload.prev_signal = prevSignal;
+  if (prevTemp   !== null) payload.prev_temp   = prevTemp;
+
+  try {
+    const res  = await fetch('http://localhost:5000/predict', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json();
+    prevSignal = data.predicted_signal;
+    prevTemp   = temp;
+    updateUI(data);
+  } catch(e) {
+    alert('Cannot connect to SENTINEL server.\nMake sure server.py is running on port 5000.');
+  } finally {
+    btn.disabled = false;
+    btnText.style.display = 'block';
+    spinner.style.display = 'none';
+  }
+}
+
+function updateUI(d) {
+  const badge    = document.getElementById('risk-badge');
+  const riskText = document.getElementById('risk-text');
+  const riskIcon = document.getElementById('risk-icon');
+
+  riskText.textContent = d.risk_level;
+  badge.className = 'risk-badge';
+
+  const icons = {
+    'LOW':'🟢','MODERATE':'🟡','HIGH':'🟠',
+    'HIGH (AI Elevated)':'🟠','CRITICAL':'⚫',
+    'CONFIRMED FIRE THREAT':'🚨'
+  };
+  riskIcon.textContent = icons[d.risk_level] || '⚪';
+
+  if (d.risk_level === 'LOW')       badge.classList.add('LOW');
+  else if (d.risk_level === 'MODERATE') badge.classList.add('MODERATE');
+  else if (d.risk_level.includes('HIGH')) badge.classList.add('HIGH');
+  else if (d.risk_level.includes('CRITICAL') || d.risk_level.includes('THREAT')) badge.classList.add('THREAT');
+
+  document.getElementById('m-signal').textContent  = d.predicted_signal.toFixed(4) + ' V';
+  document.getElementById('m-score').textContent   = d.fire_risk_score.toFixed(4);
+  document.getElementById('m-cluster').textContent = 'Cluster ' + d.cluster;
+  document.getElementById('m-ascore').textContent  = d.anomaly_score.toFixed(4);
+
+  document.getElementById('m-prob').textContent    = d.fire_probability.toFixed(2) + '%';
+  document.getElementById('prob-fill').style.width = Math.min(d.fire_probability, 100) + '%';
+
+  const dot  = document.getElementById('anomaly-dot');
+  const atxt = document.getElementById('anomaly-text');
+  if (d.is_anomaly) {
+    dot.classList.add('active');
+    atxt.innerHTML = '<strong>AI Anomaly Detection</strong> — ⚠️ Unusual signal pattern detected';
+  } else {
+    dot.classList.remove('active');
+    atxt.innerHTML = '<strong>AI Anomaly Detection</strong> — ✅ Signal pattern normal';
+  }
+}
+
+async function loadChart() {
+  try {
+    const res  = await fetch('http://localhost:5000/probability_curve');
+    const data = await res.json();
+
+    const ctx = document.getElementById('prob-chart').getContext('2d');
+    if (chart) chart.destroy();
+
+    chart = new Chart(ctx, {
+      type: 'line',
+      data: {
+        labels: data.temps.map(t => t.toFixed(1)),
+        datasets: [{
+          label: 'Fire Probability (%)',
+          data: data.probabilities,
+          borderColor: '#ff3c3c',
+          borderWidth: 2.5,
+          pointRadius: 0,
+          fill: true,
+          backgroundColor: (ctx) => {
+            const g = ctx.chart.ctx.createLinearGradient(0,0,0,280);
+            g.addColorStop(0, 'rgba(255,60,60,0.25)');
+            g.addColorStop(1, 'rgba(255,60,60,0)');
+            return g;
+          },
+          tension: 0.4,
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            backgroundColor: '#18181c',
+            borderColor: '#2a2a30',
+            borderWidth: 1,
+            titleColor: '#e8e8ec',
+            bodyColor: '#7a7a8a',
+            callbacks: {
+              title: items => items[0].label + '°C',
+              label: item  => ' Probability: ' + item.raw.toFixed(1) + '%'
+            }
+          }
+        },
+        scales: {
+          x: {
+            grid: { color: '#1e1e24' },
+            ticks: { color: '#7a7a8a', maxTicksLimit: 10,
+              callback: (_, i, arr) => {
+                const v = parseFloat(data.temps[i]);
+                return (i % 12 === 0) ? v.toFixed(0) + '°' : '';
+              }
+            }
+          },
+          y: {
+            grid: { color: '#1e1e24' },
+            ticks: { color: '#7a7a8a', callback: v => v + '%' },
+            min: 0, max: 105
+          }
+        }
+      }
+    });
+  } catch(e) {
+    console.warn('Chart load failed — server may not be running yet.');
+  }
+}
+
+loadChart();
+</script>
+</body>
+</html>
